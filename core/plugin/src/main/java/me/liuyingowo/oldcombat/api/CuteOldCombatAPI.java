@@ -1,8 +1,8 @@
 package me.liuyingowo.oldcombat.api;
 
-import me.liuyingowo.oldcombat.CuteOldCombat;
 import me.liuyingowo.oldcombat.loader.PatchInstaller;
 import me.liuyingowo.oldcombat.nms.NmsManager;
+import me.liuyingowo.oldcombat.player.LegacyPlayerManager;
 import org.bukkit.entity.Player;
 
 import java.util.UUID;
@@ -10,20 +10,33 @@ import java.util.UUID;
 /**
  * Stable, reflection-friendly entry point for other plugins.
  *
- * <p>ModerArena loads this class through the CuteOldCombat plugin class loader and calls
- * the static methods below; it deliberately only uses Bukkit / JDK types so the call
- * signature never depends on NMS internals. If upstream CuteOldCombat is installed
- * without this class the caller simply disables its 1.8.8 kits.</p>
+ * <p>The plugin explicitly publishes its {@link LegacyPlayerManager} with
+ * {@link #setApi(LegacyPlayerManager)} in {@code onEnable} and clears it in
+ * {@code onDisable}; there is no static plugin singleton. ModerArena calls the static
+ * methods below through the CuteOldCombat plugin class loader, so the signatures never
+ * depend on NMS internals. If upstream CuteOldCombat is installed without this class
+ * the caller simply disables its 1.8.8 kits.</p>
  */
 public final class CuteOldCombatAPI {
+
+    private static volatile LegacyPlayerManager manager;
 
     private CuteOldCombatAPI() {
     }
 
+    /** Called by {@code CuteOldCombat#onEnable()}. */
+    public static void setApi(LegacyPlayerManager playerManager) {
+        manager = playerManager;
+    }
+
+    /** Called by {@code CuteOldCombat#onDisable()}. */
+    public static void clearApi() {
+        manager = null;
+    }
+
     /** True when the plugin is running and the NMS patches were actually installed. */
     public static boolean isAvailable() {
-        CuteOldCombat plugin = CuteOldCombat.getInstance();
-        return plugin != null && plugin.isEnabled()
+        return manager != null
                 && PatchInstaller.hasTransformer()
                 && NmsManager.isInstalled();
     }
@@ -33,17 +46,17 @@ public final class CuteOldCombatAPI {
      * Every other player keeps vanilla behaviour.
      */
     public static void setPerPlayerMode(boolean perPlayer) {
-        CuteOldCombat plugin = CuteOldCombat.getInstance();
-        if (plugin != null && plugin.isEnabled()) {
-            plugin.setPerPlayerMode(perPlayer);
+        LegacyPlayerManager current = manager;
+        if (current != null) {
+            current.setPerPlayerMode(perPlayer);
         }
     }
 
     /** Enable / disable the complete 1.8.8 combat suite for one player. */
     public static void setLegacy(Player player, boolean legacy) {
-        CuteOldCombat plugin = CuteOldCombat.getInstance();
-        if (plugin != null && plugin.isEnabled()) {
-            plugin.setLegacyMode(player, legacy);
+        LegacyPlayerManager current = manager;
+        if (current != null) {
+            current.setLegacyMode(player, legacy);
         }
     }
 
@@ -52,15 +65,15 @@ public final class CuteOldCombatAPI {
      * The target list is always updated; online players are also restored.
      */
     public static void setLegacy(UUID uuid, boolean legacy) {
-        CuteOldCombat plugin = CuteOldCombat.getInstance();
-        if (plugin != null && plugin.isEnabled()) {
-            plugin.setLegacyMode(uuid, legacy);
+        LegacyPlayerManager current = manager;
+        if (current != null) {
+            current.setLegacyMode(uuid, legacy);
         }
     }
 
     public static boolean isLegacy(Player player) {
-        CuteOldCombat plugin = CuteOldCombat.getInstance();
-        return plugin != null && plugin.isEnabled() && plugin.isLegacyMode(player);
+        LegacyPlayerManager current = manager;
+        return current != null && current.isLegacy(player);
     }
 
     /**
@@ -68,9 +81,9 @@ public final class CuteOldCombatAPI {
      * Per-player mode stays enabled so the next kit only touches its own fighters.
      */
     public static void clearAll() {
-        CuteOldCombat plugin = CuteOldCombat.getInstance();
-        if (plugin != null && plugin.isEnabled()) {
-            plugin.clearLegacyPlayers();
+        LegacyPlayerManager current = manager;
+        if (current != null) {
+            current.clearAll();
         }
     }
 }
