@@ -5,7 +5,9 @@ description: Restores legacy 1.8-style combat through Java instrumentation.
 main: me.liuyingowo.oldcombat.CuteOldCombat
 api-version: '1.20'
 
-folia-supported: true
+# This fork uses the standard Bukkit scheduler so it also runs on Paper forks
+# (Leaf etc.) whose runtime does not ship the Folia region-scheduler API.
+folia-supported: false
 
 paperweight-mappings-namespace: mojang
 

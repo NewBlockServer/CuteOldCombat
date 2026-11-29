@@ -1,6 +1,7 @@
 package me.liuyingowo.oldcombat.module;
 
 import me.liuyingowo.oldcombat.nms.NmsManager;
+import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -32,35 +33,35 @@ public class LegacyAttributeModule extends Module {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyAttributes(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyAttributes(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyAttributes(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerItemHeld(PlayerItemHeldEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyAttributes(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
     }
 
     public void initializeAttributes() {
         if (plugin.getConfig().getBoolean("enable")) {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                player.getScheduler().run(plugin, scheduledTask -> applyAttributes(player), null);
+                Bukkit.getScheduler().runTask(plugin, () -> applyAttributes(player));
             }
         } else {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                player.getScheduler().run(plugin, scheduledTask -> restoreAttributes(player), null);
+                Bukkit.getScheduler().runTask(plugin, () -> restoreAttributes(player));
             }
         }
     }
@@ -72,9 +73,47 @@ public class LegacyAttributeModule extends Module {
         var adapter = NmsManager.getAdapter();
         var config = plugin.getConfig();
 
-        if (config.getBoolean("legacy_combat.enabled")) {
-            adapter.applyLegacyEntityInteractionRange(player, config.getDouble("legacy_combat.reach-range"));
-            adapter.applyLegacyAttackSpeed(player, config.getDouble("legacy_combat.attack-cooldown"));
+        // Per-player mode (ModerArena's 1.8.8 kits): only listed players get the legacy
+        // attributes; everyone else is actively restored. Global mode keeps the config.
+        boolean legacy = LegacyPlayerBridge.per_player
+                ? LegacyPlayerBridge.isTarget(player.getUniqueId())
+                : config.getBoolean("legacy_combat.enabled");
+
+        if (legacy) {
+            double reach = config.getDouble("legacy_combat.reach-range", 3.0D);
+            if (reach <= 0.0D) {
+                reach = 3.0D;
+            }
+            // 0 would mean an infinite attack delay; also accept the pre-rename key
+            // (attack-speed) so an old server config never silently disables the fix.
+            double attackSpeed = config.getDouble("legacy_combat.attack-cooldown", 100.0D);
+            if (attackSpeed <= 0.0D) {
+                attackSpeed = config.getDouble("legacy_combat.attack-speed", 100.0D);
+            }
+            if (attackSpeed <= 0.0D) {
+                attackSpeed = 100.0D;
+            }
+            try {
+                adapter.applyLegacyEntityInteractionRange(player, reach);
+            } catch (Throwable t) {
+                plugin.getLogger().warning("[Legacy] interaction-range 应用失败("
+                        + player.getName() + "): " + t);
+                t.printStackTrace();
+            }
+            try {
+                adapter.applyLegacyAttackSpeed(player, attackSpeed);
+            } catch (Throwable t) {
+                plugin.getLogger().warning("[Legacy] attack-speed 应用失败("
+                        + player.getName() + ", desired=" + attackSpeed + "): " + t);
+                t.printStackTrace();
+            }
+            if (config.getBoolean("debug", false)) {
+                // Ask the version-specific adapter for the value: the plugin module is
+                // compiled against 1.20.6 where Attribute is a class, while 26.3 has an
+                // interface, so it must never touch Attribute itself.
+                plugin.getLogger().info("[Legacy] " + player.getName()
+                        + " 1.8.8 attack-speed=" + adapter.getAttackSpeed(player));
+            }
         } else {
             adapter.restoreLegacyEntityInteractionRange(player);
             adapter.restoreLegacyAttackSpeed(player);

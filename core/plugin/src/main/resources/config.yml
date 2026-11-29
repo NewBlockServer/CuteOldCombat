@@ -1,5 +1,8 @@
 enable: true
 
+# Log the effective attack-speed when a per-player 1.8.8 mode starts.
+debug: false
+
 legacy_combat:
   enabled: true
   reach-range: 3.0
@@ -17,6 +20,17 @@ sounds:
   disable-attack: true
   disable-knockback: true
   disable-nodamage: true
+
+# 1.8.8-mode fishing rod. The hook hit itself is a normal damage hit (like most
+# PvP practice servers) instead of vanilla 1.8's 0 damage.
+fishing_rod:
+  enabled: true
+  # Damage on hooking a living target (0 = vanilla 1.8 zero-damage tag).
+  damage: 1.0
+  knockback: true
+  knockback-strength: 0.4
+  # Clear the victim's hurt window first so the hook always registers.
+  ignore-invulnerability: true
 
 knockback:
   enabled: false

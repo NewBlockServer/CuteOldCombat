@@ -9,10 +9,13 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.craftbukkit.entity.CraftLivingEntity;
 import org.bukkit.craftbukkit.event.CraftEventFactory;
 import org.jspecify.annotations.Nullable;
+
+import java.util.UUID;
 
 public class LegacyKnockbackAdvice {
 
@@ -49,7 +52,11 @@ public class LegacyKnockbackAdvice {
                                   @Advice.Argument(5) boolean comesFromEffect,
                                   @Advice.Argument(6) @Nullable Entity attacker,
                                   @Advice.Argument(7) EntityKnockbackEvent.Cause cause) {
-        if (!KnockbackBridge.enabled) {
+        // per-player mode: only hits made by a 1.8.8 fighter use the legacy formula;
+        // environmental / non-player knockback stays vanilla. global mode keeps using
+        // the plugin-wide toggle.
+        UUID attackerId = attacker instanceof Player ? ((Player) attacker).getUUID() : null;
+        if (!KnockbackBridge.isLegacy(attackerId)) {
             return false;
         }
 

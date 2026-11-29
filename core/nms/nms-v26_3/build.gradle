@@ -5,7 +5,9 @@ plugins {
 dependencies {
     compileOnly project (":core:nms:nms-adapter")
 
-    paperweight.paperDevBundle("26.3.build.+")
+    // Pinned on purpose: the fork targets the 26.3 line and must build reproducibly
+    // without pulling a newer Paper build / re-resolving the dynamic version.
+    paperweight.paperDevBundle("26.3.build.265-stable")
 }
 
 tasks.named('paperweightUserdevSetup') {

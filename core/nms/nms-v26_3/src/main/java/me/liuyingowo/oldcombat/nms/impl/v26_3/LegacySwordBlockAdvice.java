@@ -1,6 +1,7 @@
 package me.liuyingowo.oldcombat.nms.impl.v26_3;
 
 import me.liuyingowo.oldcombat.nms.adapter.AgentPatch;
+import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.minecraft.core.component.DataComponents;
@@ -8,6 +9,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 public final class LegacySwordBlockAdvice {
@@ -38,6 +40,12 @@ public final class LegacySwordBlockAdvice {
             if (result || damage <= 0.0F) {
                 return;
             }
+            // per-player mode: only 1.8.8 fighters may block (global mode: everyone)
+            if (LegacyPlayerBridge.per_player
+                    && (!(self instanceof Player)
+                    || !LegacyPlayerBridge.isTarget(((Player) self).getUUID()))) {
+                return;
+            }
             if (source.is(DamageTypeTags.BYPASSES_SHIELD)) {
                 return;
             }
@@ -51,6 +59,12 @@ public final class LegacySwordBlockAdvice {
     public static class ResolveBlocked {
         @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
         public static boolean onEnter(@Advice.This LivingEntity self) {
+            // per-player mode: only 1.8.8 fighters block (global mode: everyone)
+            if (LegacyPlayerBridge.per_player
+                    && (!(self instanceof Player)
+                    || !LegacyPlayerBridge.isTarget(((Player) self).getUUID()))) {
+                return false;
+            }
             final ItemStack useItem = self.getUseItem();
             return !useItem.isEmpty() && useItem.is(ItemTags.SWORDS) && useItem.has(DataComponents.CONSUMABLE);
         }

@@ -2,6 +2,8 @@ package me.liuyingowo.oldcombat.nms.bridge;
 
 import me.liuyingowo.oldcombat.nms.Inject;
 
+import java.util.UUID;
+
 /**
  * Loaded into Server URLClassLoader by {@code NmsInjector}.
  */
@@ -17,4 +19,13 @@ public final class KnockbackBridge {
     public static volatile boolean applyResistance = true;
 
     private KnockbackBridge() {}
+
+    /**
+     * Per-player mode always gives a 1.8.8 kit the legacy knockback (independent of the
+     * {@code knockback.enabled} config, which only controls the global mode). A null
+     * attacker (explosion, environment, ...) stays vanilla in per-player mode.
+     */
+    public static boolean isLegacy(UUID attacker) {
+        return LegacyPlayerBridge.per_player ? LegacyPlayerBridge.isTarget(attacker) : enabled;
+    }
 }

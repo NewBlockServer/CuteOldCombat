@@ -12,10 +12,9 @@ plugins {
 
 rootProject.name = 'CuteOldCombat'
 
+// Trimmed to the 26.3 adapter on purpose: this fork is maintained against the
+// ModerArena production server only, so it no longer follows upstream's multi-version
+// build (1.20 / 1.21 / 26.1 / 26.2) or its dead Maven repositories.
 include 'core:plugin',
         'core:nms:nms-adapter',
-        'core:nms:nms-v1_20_R4',
-        'core:nms:nms-v1_21_R7',
-        'core:nms:nms-v26_1',
-        'core:nms:nms-v26_2',
         'core:nms:nms-v26_3'

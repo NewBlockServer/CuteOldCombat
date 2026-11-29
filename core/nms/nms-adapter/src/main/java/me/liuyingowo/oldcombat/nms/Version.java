@@ -31,6 +31,17 @@ public enum Version {
                 }
             }
         }
+        // Patch releases keep the same NMS adapter (26.3.1 / 26.3.2 -> v26_3), so a
+        // routine Paper update no longer requires touching this fork.
+        if (minecraftVersion != null) {
+            for (Version version : values()) {
+                for (String candidate : version.minecraftVersions) {
+                    if (minecraftVersion.startsWith(candidate + ".")) {
+                        return version;
+                    }
+                }
+            }
+        }
         return null;
     }
 

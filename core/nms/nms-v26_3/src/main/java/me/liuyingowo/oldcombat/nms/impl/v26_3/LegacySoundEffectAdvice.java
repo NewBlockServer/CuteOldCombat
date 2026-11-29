@@ -33,7 +33,12 @@ public class LegacySoundEffectAdvice {
     }
 
     @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
-    public static boolean onEnter(@Advice.Argument(4) SoundEvent soundEvent) {
+    public static boolean onEnter(@Advice.Argument(0) Player except,
+                                  @Advice.Argument(4) SoundEvent soundEvent) {
+        // per-player mode: only 1.8.8 fighters lose the modern attack sounds
+        if (except == null || !SoundBridge.appliesTo(except.getUUID())) {
+            return false;
+        }
         if (SoundBridge.disable_attack
                 && (soundEvent == SoundEvents.PLAYER_ATTACK_STRONG
                 || soundEvent == SoundEvents.PLAYER_ATTACK_WEAK

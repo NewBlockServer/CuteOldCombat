@@ -1,5 +1,6 @@
 package me.liuyingowo.oldcombat;
 
+import me.liuyingowo.oldcombat.nms.bridge.FishingRodBridge;
 import me.liuyingowo.oldcombat.nms.bridge.KnockbackBridge;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyCombatBridge;
 import me.liuyingowo.oldcombat.nms.bridge.SoundBridge;
@@ -48,6 +49,17 @@ public class BridgeSync {
         LegacyCombatBridge.disable_sweep_attack = (disable_sweep_attack);
         LegacyCombatBridge.enable_legacy_damage = (legacy_damage);
         LegacyCombatBridge.critical_while_sprinting = (critical_while_sprinting);
+    }
+
+    public static void syncFishingRod(Plugin plugin) {
+        var config = plugin.getConfig();
+
+        FishingRodBridge.enabled = config.getBoolean("fishing_rod.enabled", true);
+        FishingRodBridge.damage = config.getDouble("fishing_rod.damage", 1.0D);
+        FishingRodBridge.knockback = config.getBoolean("fishing_rod.knockback", true);
+        FishingRodBridge.knockbackStrength = config.getDouble("fishing_rod.knockback-strength", 0.4D);
+        FishingRodBridge.ignoreInvulnerability =
+                config.getBoolean("fishing_rod.ignore-invulnerability", true);
     }
 
     public static void syncSound(Plugin plugin) {

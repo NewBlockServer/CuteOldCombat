@@ -11,6 +11,9 @@ public interface NmsAdapter {
 
     void restoreLegacyAttackSpeed(Player player);
 
+    /** Effective ATTACK_SPEED value (diagnostics only; -1 when unavailable). */
+    double getAttackSpeed(Player player);
+
     void applyLegacyEntityInteractionRange(Player player, double range);
 
     void restoreLegacyEntityInteractionRange(Player player);

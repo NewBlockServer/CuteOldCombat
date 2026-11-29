@@ -1,6 +1,7 @@
 package me.liuyingowo.oldcombat.module;
 
 import me.liuyingowo.oldcombat.nms.Version;
+import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
 import org.bukkit.Bukkit;
 import org.bukkit.Tag;
 import org.bukkit.entity.Player;
@@ -39,38 +40,38 @@ public class SwordBlockingModule extends Module {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyBlocking(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshBlocking(player), 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyBlocking(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshBlocking(player), 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> applyBlocking(player), null, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshBlocking(player), 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerItemHeld(PlayerItemHeldEvent event) {
         var player = event.getPlayer();
         var previousSlot = event.getPreviousSlot();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
             restoreSlot(player, previousSlot);
             applyBlocking(player);
-        }, null, 1L);
+        }, 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerSwapHandItems(PlayerSwapHandItemsEvent event) {
         var player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, scheduledTask -> {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
             restoreHands(player);
             applyBlocking(player);
-        }, null, 1L);
+        }, 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -94,17 +95,28 @@ public class SwordBlockingModule extends Module {
     }
 
     public void initializeBlocking() {
-        if (blockingEnabled()) {
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                player.getScheduler().run(plugin, scheduledTask -> applyBlocking(player), null);
-            }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Bukkit.getScheduler().runTask(plugin, () -> refreshBlocking(player));
+        }
+    }
+
+    /**
+     * Apply the component when this player should block, otherwise strip any leftover
+     * component (e.g. a crash between enabling a 1.8.8 fight and leaving it).
+     */
+    public void refreshBlocking(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (blockingEnabled(player)) {
+            applyBlocking(player);
         } else {
-            restoreAllBlocking();
+            sweepBlocking(player);
         }
     }
 
     public void applyBlocking(Player player) {
-        if (player == null || !blockingEnabled()) {
+        if (player == null || !blockingEnabled(player)) {
             return;
         }
         var inventory = player.getInventory();
@@ -157,7 +169,7 @@ public class SwordBlockingModule extends Module {
         boolean schedulerAvailable = plugin.isEnabled();
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (schedulerAvailable) {
-                player.getScheduler().run(plugin, scheduledTask -> sweepBlocking(player), null);
+                Bukkit.getScheduler().runTask(plugin, () -> sweepBlocking(player));
             } else {
                 sweepBlocking(player);
             }
@@ -172,15 +184,22 @@ public class SwordBlockingModule extends Module {
         }
     }
 
-    private boolean blockingEnabled() {
-        return SwordBlockingComponents.available()
-                && plugin.getConfig().getBoolean("enable")
-                && plugin.getConfig().getBoolean("sword_blocking.enabled", true);
+    private boolean blockingEnabled(Player player) {
+        if (!SwordBlockingComponents.available() || !plugin.getConfig().getBoolean("enable")) {
+            return false;
+        }
+        // Per-player mode: 1.8.8 kit fighters always get sword blocking (full 1.8 suite),
+        // everyone else never does. Global mode keeps the config toggle.
+        if (LegacyPlayerBridge.per_player) {
+            return player != null && LegacyPlayerBridge.isTarget(player.getUniqueId());
+        }
+        return plugin.getConfig().getBoolean("sword_blocking.enabled", true);
     }
 
     private void warnIfBlockingUnavailable() {
         if (!plugin.getConfig().getBoolean("enable")
-                || !plugin.getConfig().getBoolean("sword-blocking.enabled", true)
+                || (!LegacyPlayerBridge.per_player
+                && !plugin.getConfig().getBoolean("sword_blocking.enabled", true))
                 || SwordBlockingComponents.available()) {
             return;
         }
@@ -266,7 +285,16 @@ public class SwordBlockingModule extends Module {
         }
 
         public static boolean isSword(ItemStack stack) {
-            return stack != null && !stack.getType().isAir() && Tag.ITEMS_SWORDS.isTagged(stack.getType());
+            if (stack == null || stack.getType().isAir()) {
+                return false;
+            }
+            try {
+                // Tag constants are deprecated on newer Paper versions; never let a
+                // tag lookup failure break the whole fight start.
+                return Tag.ITEMS_SWORDS.isTagged(stack.getType());
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
 
         public static boolean apply(ItemStack stack) {

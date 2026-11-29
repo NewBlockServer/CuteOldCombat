@@ -20,8 +20,11 @@ public class LegacyDamageAdvice {
     }
 
     @Advice.OnMethodExit
-    public static void onExit(@Advice.Return(readOnly = false) float returnValue) {
-        if (!LegacyCombatBridge.enabled || !LegacyCombatBridge.enable_legacy_damage) return;
+    public static void onExit(@Advice.This Player attacker,
+                              @Advice.Return(readOnly = false) float returnValue) {
+        if (attacker == null || !LegacyCombatBridge.legacyDamage(attacker.getUUID())) {
+            return;
+        }
         returnValue = 1.0F;
     }
 }

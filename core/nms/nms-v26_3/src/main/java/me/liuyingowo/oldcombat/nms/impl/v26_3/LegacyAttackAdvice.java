@@ -40,7 +40,8 @@ public class LegacyAttackAdvice {
         public static void onExit(@Advice.This Player attacker,
                                   @Advice.Argument(0) Entity target,
                                   @Advice.Return(readOnly = false) boolean returnValue) {
-            if (returnValue || !LegacyCombatBridge.enabled || !LegacyCombatBridge.critical_while_sprinting) {
+            if (returnValue || attacker == null
+                    || !LegacyCombatBridge.sprintCriticals(attacker.getUUID())) {
                 return;
             }
             if (attacker.fallDistance > 0.0f
@@ -57,8 +58,11 @@ public class LegacyAttackAdvice {
 
     public static class SweepSubAdvice {
         @Advice.OnMethodExit
-        public static void onExit(@Advice.Return(readOnly = false) boolean returnValue) {
-            if (!LegacyCombatBridge.enabled || !LegacyCombatBridge.disable_sweep_attack) return;
+        public static void onExit(@Advice.This Player attacker,
+                                  @Advice.Return(readOnly = false) boolean returnValue) {
+            if (attacker == null || !LegacyCombatBridge.sweepDisabled(attacker.getUUID())) {
+                return;
+            }
             returnValue = false;
         }
     }

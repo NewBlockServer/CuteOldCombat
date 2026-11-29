@@ -1,6 +1,35 @@
 # CuteOldCombat
 
-> A drop-in Paper/Folia plugin that restores 1.8-style combat behavior by patching the server via dynamic Java agent attach.
+> A drop-in Paper plugin that restores 1.8-style combat behavior by patching the server via dynamic Java agent attach.
+>
+> **This fork targets Paper and Paper forks (Leaf etc.), not Folia**: it uses the standard
+> Bukkit scheduler instead of the Folia region-scheduler API, which is absent from some
+> Paper forks and made `player.getScheduler()` throw `NoClassDefFoundError` there.
+
+## ModerArena fork — per-player 1.8.8 mode
+
+This local fork is maintained for **Paper 26.3 / ModerArena**. It keeps the 26.3 adapter
+only (`settings.gradle`) and adds a per-player switch so a single kit can use 1.8.8 combat
+without turning the whole server into 1.8:
+
+- `me.liuyingowo.oldcombat.api.CuteOldCombatAPI` — stable reflective API for other plugins:
+  `isAvailable()`, `setPerPlayerMode(boolean)`, `setLegacy(Player, boolean)`,
+  `setLegacy(UUID, boolean)`, `clearAll()`.
+- `LegacyPlayerBridge` (injected into the server class loader) stores the per-player UUID
+  set; every v26_3 advice checks the attacker / victim UUID before applying the legacy
+  formula. Environmental (non-player) knockback stays vanilla in per-player mode.
+- In per-player mode a targeted player always receives the complete suite (legacy
+  knockback, no attack cooldown, no sweep, sprint criticals, 3.0 reach, sword blocking,
+  modern attack sounds suppressed), independently of the global config toggles.
+- Attack speed (`ATTACK_SPEED`, the 1.9 attack interval) is re-asserted once per second
+  for every target, so respawns / dimension changes / other attribute plugins cannot
+  leave a 1.8.8 fighter with the modern attack interval. `debug: true` logs the effective
+  value (`[Legacy] <player> 1.8.8 attack-speed=...`) when a target starts.
+- Patch-level server updates (e.g. 26.3.1) automatically reuse the 26.3 adapter.
+
+Build: `./gradlew.bat :core:plugin:shadowJar` → `build/libs/CuteOldCombat.jar`.
+**A full server restart is required after updating this jar** (the bridge classes are
+injected into the server class loader and are not replaced by a hot reload).
 
 ## Features
 - 取消攻击冷却
