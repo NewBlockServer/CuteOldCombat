@@ -10,6 +10,11 @@ legacy_combat:
   disable-sweep-attack: true
   enable-legacy-damage: true
   critical-while-sprinting: true
+  # 1.8 的近战目标碰撞箱有 0.1 的冗余（attack ray trace 前 expand(0.1)）。
+  # 1.8.8 目标的剑会额外带 minecraft:attack_range：
+  #   max_reach = reach-range，hitbox_margin = 这个值
+  # 0 = 关闭（剑保持原版默认 hitbox_margin 0）。
+  sword-hitbox-margin: 0.1
 
 # only support 1.21.11+ !
 sword_blocking:
@@ -33,6 +38,13 @@ fishing_rod:
   # (motion / 2, -direction * 0.4, +0.4 Y). Old keys knockback / knockback-strength /
   # ignore-invulnerability are ignored.
   damage: 1.0
+  # Minimum ticks between two accepted rod hits from the same shooter (0 = no limit).
+  # Stops "疯狂丢鱼竿" from tagging the same victim every cast (damage + knockback +
+  # a fresh hurt window), which looks like a rod combo. 10 = 0.5s.
+  hit-cooldown-ticks: 10
+  #
+  # The rod also respects the victim's 1.8 hurt window: right after a sword hit
+  # (second half of damageCooldownTime) the hook does nothing — no damage/knockback.
   # 1.9+ rewrote the bobber: launch velocity is only ~73% of 1.8 (1.8 normalizes the
   # look vector and multiplies by 1.5) and gravity is 0.03 instead of 0.04, so in
   # 1.8.8 mode the rod feels like it crawls out. These restore the 1.8 cast for legacy

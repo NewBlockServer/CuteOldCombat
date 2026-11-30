@@ -56,6 +56,8 @@ public class BridgeSync {
 
         FishingRodBridge.enabled = config.getBoolean("fishing_rod.enabled", true);
         FishingRodBridge.damage = config.getDouble("fishing_rod.damage", 1.0D);
+        FishingRodBridge.hitCooldownTicks = Math.max(0L,
+                config.getLong("fishing_rod.hit-cooldown-ticks", 10L));
     }
 
     public static void syncSound(Plugin plugin) {

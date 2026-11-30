@@ -1,5 +1,6 @@
 package me.liuyingowo.oldcombat.module;
 
+import me.liuyingowo.oldcombat.nms.bridge.FishingRodBridge;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.FishHook;
@@ -153,5 +154,6 @@ public final class LegacyFishingRodVelocity implements Listener {
     public void shutdown() {
         activeHooks.clear();
         stopGravityTask();
+        FishingRodBridge.clearHits();
     }
 }

@@ -26,6 +26,9 @@ import org.jspecify.annotations.Nullable;
  *   <li>The hook hit goes through a real damage event ({@code LivingEntity#hurtServer})
  *       so the victim gets the 10-tick hurt animation and the fresh hurt window; without
  *       that coverage the rod tag allowed crit abuse.</li>
+ *   <li>1.8 hurt-window gate: the tag only lands in the first half of the victim's hurt
+ *       window. Right after a sword hit the rod does nothing — no damage, no knockback
+ *       (otherwise "hit then instantly rod" would stack a second hit + knockback).</li>
  *   <li>The knockback is 1.8 {@code EntityLivingBase#knockBack} applied with
  *       {@code setDeltaMovement} (motion / 2, -direction * 0.4, +0.4 Y capped), rebuilt
  *       from the velocity before the hit so the modern damage-event knockback and this
@@ -132,6 +135,15 @@ public final class LegacyFishingHookAdvice {
                 }
             }
 
+            // Rate limit per shooter: without it the rod can spam-tag the same victim
+            // every cast (damage + knockback + a fresh hurt window) and looks like a
+            // rod combo. Rejected hits still never attach the hook to players.
+            if (owner instanceof Player
+                    && !FishingRodBridge.allowHit(((Player) owner).getUUID(),
+                    level.getGameTime())) {
+                return target instanceof Player;
+            }
+
             DamageSource source = hook.damageSources().thrown(hook, owner);
             double damage = FishingRodBridge.damage;
             // The exact 1.8 knockBack is rebuilt from the velocity before the hit, so the
@@ -139,16 +151,12 @@ public final class LegacyFishingHookAdvice {
             Vec3 before = living.getDeltaMovement();
             boolean tagged = false;
             if (damage > 0.0D && level instanceof ServerLevel) {
-                // A hook hit must always register, even while the victim is still inside
-                // its hurt window (otherwise the rod just passes through during a fight).
-                // Clear the window for this one damage event — hurtServer owns the hurt
-                // animation (10 ticks) and the fresh hurt window.
-                int previousCooldown = living.damageCooldownTime;
-                living.damageCooldownTime = 0;
-                tagged = living.hurtServer((ServerLevel) level, source, (float) damage);
-                if (!tagged) {
-                    // rejected (cancelled / no damage): never leave a zeroed hurt state
-                    living.damageCooldownTime = previousCooldown;
+                // 1.8 gate: the rod tag only registers while the victim is NOT in the
+                // second half of its hurt window. Right after a sword hit the rod does
+                // nothing — no damage and no knockback.
+                if ((float) living.damageCooldownTime
+                        <= (float) living.invulnerableDuration / 2.0F) {
+                    tagged = living.hurtServer((ServerLevel) level, source, (float) damage);
                 }
             } else if (damage <= 0.0D) {
                 // 0-damage tag (1.8 vanilla attackEntityFrom(0)): ignored while the
