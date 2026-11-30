@@ -13,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -22,15 +23,22 @@ import org.jspecify.annotations.Nullable;
  * 1.8.8 fishing rod for PvP practice servers.
  *
  * <ul>
- *   <li>The hook hit goes through a real damage event ({@code LivingEntity#hurtServer}):
- *       the victim gets the 10-tick hurt animation, the hurt window and the damage
- *       event's own knockback. Never apply knockback outside the event — that skips the
- *       hurt coverage and allows crit abuse.</li>
+ *   <li>The hook hit goes through a real damage event ({@code LivingEntity#hurtServer})
+ *       so the victim gets the 10-tick hurt animation and the fresh hurt window; without
+ *       that coverage the rod tag allowed crit abuse.</li>
+ *   <li>The knockback is 1.8 {@code EntityLivingBase#knockBack} applied with
+ *       {@code setDeltaMovement} (motion / 2, -direction * 0.4, +0.4 Y capped), rebuilt
+ *       from the velocity before the hit so the modern damage-event knockback and this
+ *       one never stack.</li>
  *   <li>A 0-damage tag ({@code fishing_rod.damage: 0}) emulates 1.8
  *       {@code attackEntityFrom(0)}: ignored while the target is in the second half of
- *       its hurt window, otherwise it sets the 10-tick hurt animation and the window.</li>
- *   <li>Reeling the hook in keeps the modern pull and adds the 1.8 vertical
- *       {@code sqrt(distance) * 0.08}.</li>
+ *       its hurt window, otherwise it sets the 10-tick hurt animation, the hurt window
+ *       and the same 0.4 knockback.</li>
+ *   <li>{@code pullEntity} is skipped entirely for legacy owners: the 1.8 rod must not
+ *       reel anything back (the old exit advice yanked the target twice).</li>
+ *   <li>Hitbox: {@code ProjectileUtil#computeMargin} is forced to the full 0.3 for
+ *       legacy-owned hooks (1.8 checked targets with a fixed {@code expand(0.3)}; the
+ *       modern margin ramps from 0 to 0.3, so early casts missed).</li>
  *   <li>Hooking a living entity uses the 1.8 rod durability of 3 instead of 5.</li>
  * </ul>
  *
@@ -56,7 +64,36 @@ public final class LegacyFishingHookAdvice {
                         .visit(Advice.to(RetrieveSubAdvice.class)
                                 .on(ElementMatchers.named("retrieve")
                                         .and(ElementMatchers.takesArguments(ItemStack.class, InteractionHand.class))))
+                )
+                // 1.8 checked the rod's targets with a fixed expand(0.3); the modern
+                // margin ramps from 0 to 0.3 over the first ticks, so early casts missed.
+                .type(ElementMatchers.named(ProjectileUtil.class.getName()))
+                .transform((builder, typeDescription, classLoader, javaModule, protectionDomain) -> builder
+                        .visit(Advice.to(HitboxMarginSubAdvice.class)
+                                .on(ElementMatchers.named("computeMargin")
+                                        .and(ElementMatchers.takesArguments(Entity.class))))
                 );
+    }
+
+    /** 1.8 rod hitbox: always use the full 0.3 entity margin for legacy-owned hooks. */
+    public static class HitboxMarginSubAdvice {
+        @Advice.OnMethodExit
+        public static void onExit(@Advice.Argument(0) Entity source,
+                                  @Advice.Return(readOnly = false) float margin) {
+            if (!(source instanceof FishingHook)) {
+                return;
+            }
+            Entity owner = ((FishingHook) source).getOwner();
+            if (LegacyPlayerBridge.per_player) {
+                if (!(owner instanceof Player)) {
+                    return;
+                }
+                if (!LegacyPlayerBridge.isTarget(((Player) owner).getUUID())) {
+                    return;
+                }
+            }
+            margin = 0.3F;
+        }
     }
 
     /** Hook contact: PvP-server-style damage + 1.8 knockback. */
@@ -97,14 +134,19 @@ public final class LegacyFishingHookAdvice {
 
             DamageSource source = hook.damageSources().thrown(hook, owner);
             double damage = FishingRodBridge.damage;
+            // The exact 1.8 knockBack is rebuilt from the velocity before the hit, so the
+            // modern damage event's own knockback never stacks on top of it.
+            Vec3 before = living.getDeltaMovement();
+            boolean tagged = false;
             if (damage > 0.0D && level instanceof ServerLevel) {
                 // A hook hit must always register, even while the victim is still inside
                 // its hurt window (otherwise the rod just passes through during a fight).
-                // Clear the window for this one damage event — hurtServer then owns the
-                // whole hit: hurtTime = 10, the fresh hurt window and the knockback.
+                // Clear the window for this one damage event — hurtServer owns the hurt
+                // animation (10 ticks) and the fresh hurt window.
                 int previousCooldown = living.damageCooldownTime;
                 living.damageCooldownTime = 0;
-                if (!living.hurtServer((ServerLevel) level, source, (float) damage)) {
+                tagged = living.hurtServer((ServerLevel) level, source, (float) damage);
+                if (!tagged) {
                     // rejected (cancelled / no damage): never leave a zeroed hurt state
                     living.damageCooldownTime = previousCooldown;
                 }
@@ -117,7 +159,27 @@ public final class LegacyFishingHookAdvice {
                     living.lastHurt = 0.0F;
                     living.damageCooldownTime = living.invulnerableDuration;
                     living.hurtTime = living.hurtDuration = 10;
+                    tagged = true;
                 }
+            }
+            if (tagged) {
+                // 1.8 EntityLivingBase#knockBack, applied through setDeltaMovement:
+                //   motion /= 2; motion -= direction * 0.4; motionY += 0.4 (cap 0.4)
+                // Calling knockback() would run the modern formula/event and, together
+                // with hurtServer's own knockback, knock the victim twice.
+                double dx = owner.getX() - living.getX();
+                double dz = owner.getZ() - living.getZ();
+                double length = Math.sqrt(dx * dx + dz * dz);
+                if (length < 1.0E-4D) {
+                    dx = (Math.random() - Math.random()) * 0.01D;
+                    dz = (Math.random() - Math.random()) * 0.01D;
+                    length = Math.max(1.0E-4D, Math.sqrt(dx * dx + dz * dz));
+                }
+                living.setDeltaMovement(new Vec3(
+                        before.x / 2.0D - dx / length * 0.4D,
+                        Math.min(0.4D, before.y / 2.0D + 0.4D),
+                        before.z / 2.0D - dz / length * 0.4D));
+                living.needsSync = true;
             }
 
             // PvP-server rod behaviour for players: damage/knockback only, but the hook
@@ -129,30 +191,24 @@ public final class LegacyFishingHookAdvice {
     }
 
     public static class PullEntitySubAdvice {
-        @Advice.OnMethodExit
-        public static void onExit(@Advice.This FishingHook hook,
-                                  @Advice.Argument(0) Entity entity) {
+        /**
+         * 1.8.8 rod: no reel pull-back at all. The low-version rod should only tag /
+         * knock back, so the modern {@code pullEntity} is skipped entirely for legacy
+         * owners (the earlier exit advice stacked an extra vertical term on top of it and
+         * yanked the target twice).
+         */
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        public static boolean onEnter(@Advice.This FishingHook hook) {
             Entity owner = hook.getOwner();
             if (LegacyPlayerBridge.per_player) {
                 if (!(owner instanceof Player)) {
-                    return;
+                    return false;
                 }
                 if (!LegacyPlayerBridge.isTarget(((Player) owner).getUUID())) {
-                    return;
+                    return false;
                 }
             }
-            if (owner == null || !entity.canSimulateMovement()) {
-                return;
-            }
-            double dx = owner.getX() - hook.getX();
-            double dy = owner.getY() - hook.getY();
-            double dz = owner.getZ() - hook.getZ();
-            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-            // Modern pullEntity already added (dx, dy, dz) * 0.1. 1.8 also adds the
-            // vertical sqrt(distance) * 0.08 on top of that.
-            Vec3 movement = entity.getDeltaMovement();
-            entity.setDeltaMovement(movement.x, movement.y + Math.sqrt(distance) * 0.08D, movement.z);
+            return true;
         }
     }
 

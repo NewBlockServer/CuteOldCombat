@@ -25,13 +25,13 @@ sounds:
 # PvP practice servers) instead of vanilla 1.8's 0 damage.
 fishing_rod:
   enabled: true
-  # Damage on hooking a living target (0 = vanilla 1.8 zero-damage tag: only the
-  # 10-tick hurt animation + hurt window, no knockback).
+  # Damage on hooking a living target (0 = vanilla 1.8 zero-damage tag: 10-tick hurt
+  # animation + hurt window + the 0.4 knockback, no health loss).
   #
-  # The hit is a REAL damage event: the 10-tick hurt animation, the hurt window and the
-  # knockback all come from LivingEntity#hurtServer. Do not add a separate knockback
-  # outside the event — that skipped hurtServer's coverage and allowed crit abuse
-  # (卡暴击). Old keys knockback / knockback-strength / ignore-invulnerability are ignored.
+  # The hit is a REAL damage event (hurtServer) so the hurt animation/window are covered;
+  # the knockback is the 1.8 EntityLivingBase#knockBack applied through setDeltaMovement
+  # (motion / 2, -direction * 0.4, +0.4 Y). Old keys knockback / knockback-strength /
+  # ignore-invulnerability are ignored.
   damage: 1.0
   # 1.9+ rewrote the bobber: launch velocity is only ~73% of 1.8 (1.8 normalizes the
   # look vector and multiplies by 1.5) and gravity is 0.03 instead of 0.04, so in
