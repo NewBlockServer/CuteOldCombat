@@ -1,6 +1,5 @@
 package me.liuyingowo.oldcombat.nms.impl.v26_3;
 
-import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import me.liuyingowo.oldcombat.nms.adapter.AgentPatch;
 import me.liuyingowo.oldcombat.nms.bridge.FishingRodBridge;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
@@ -23,8 +22,13 @@ import org.jspecify.annotations.Nullable;
  * 1.8.8 fishing rod for PvP practice servers.
  *
  * <ul>
- *   <li>The hook hit applies a normal damage hit (configurable; default 1.0) plus the
- *       1.8 0.4 knockback, and can clear the victim's hurt window so it always tags.</li>
+ *   <li>The hook hit goes through a real damage event ({@code LivingEntity#hurtServer}):
+ *       the victim gets the 10-tick hurt animation, the hurt window and the damage
+ *       event's own knockback. Never apply knockback outside the event — that skips the
+ *       hurt coverage and allows crit abuse.</li>
+ *   <li>A 0-damage tag ({@code fishing_rod.damage: 0}) emulates 1.8
+ *       {@code attackEntityFrom(0)}: ignored while the target is in the second half of
+ *       its hurt window, otherwise it sets the 10-tick hurt animation and the window.</li>
  *   <li>Reeling the hook in keeps the modern pull and adds the 1.8 vertical
  *       {@code sqrt(distance) * 0.08}.</li>
  *   <li>Hooking a living entity uses the 1.8 rod durability of 3 instead of 5.</li>
@@ -93,25 +97,27 @@ public final class LegacyFishingHookAdvice {
 
             DamageSource source = hook.damageSources().thrown(hook, owner);
             double damage = FishingRodBridge.damage;
-            if (FishingRodBridge.ignoreInvulnerability) {
-                // PvP rod tags should register even if the victim was just hit.
-                living.damageCooldownTime = 0;
-            }
             if (damage > 0.0D && level instanceof ServerLevel) {
-                living.hurtServer((ServerLevel) level, source, (float) damage);
-            }
-            if (FishingRodBridge.knockback) {
-                // Goes through the 8-arg LivingEntity#knockback, so the per-player
-                // LegacyKnockbackAdvice still owns the actual 1.8 formula.
-                living.knockback(
-                        FishingRodBridge.knockbackStrength,
-                        owner.getX() - living.getX(),
-                        owner.getZ() - living.getZ(),
-                        source,
-                        (float) damage,
-                        owner,
-                        EntityKnockbackEvent.Cause.ENTITY_ATTACK
-                );
+                // A hook hit must always register, even while the victim is still inside
+                // its hurt window (otherwise the rod just passes through during a fight).
+                // Clear the window for this one damage event — hurtServer then owns the
+                // whole hit: hurtTime = 10, the fresh hurt window and the knockback.
+                int previousCooldown = living.damageCooldownTime;
+                living.damageCooldownTime = 0;
+                if (!living.hurtServer((ServerLevel) level, source, (float) damage)) {
+                    // rejected (cancelled / no damage): never leave a zeroed hurt state
+                    living.damageCooldownTime = previousCooldown;
+                }
+            } else if (damage <= 0.0D) {
+                // 0-damage tag (1.8 vanilla attackEntityFrom(0)): ignored while the
+                // target is in the second half of its hurt window, otherwise it still
+                // sets the 10-tick hurt animation and the hurt window.
+                if ((float) living.damageCooldownTime
+                        <= (float) living.invulnerableDuration / 2.0F) {
+                    living.lastHurt = 0.0F;
+                    living.damageCooldownTime = living.invulnerableDuration;
+                    living.hurtTime = living.hurtDuration = 10;
+                }
             }
 
             // PvP-server rod behaviour for players: damage/knockback only, but the hook

@@ -56,10 +56,6 @@ public class BridgeSync {
 
         FishingRodBridge.enabled = config.getBoolean("fishing_rod.enabled", true);
         FishingRodBridge.damage = config.getDouble("fishing_rod.damage", 1.0D);
-        FishingRodBridge.knockback = config.getBoolean("fishing_rod.knockback", true);
-        FishingRodBridge.knockbackStrength = config.getDouble("fishing_rod.knockback-strength", 0.4D);
-        FishingRodBridge.ignoreInvulnerability =
-                config.getBoolean("fishing_rod.ignore-invulnerability", true);
     }
 
     public static void syncSound(Plugin plugin) {
