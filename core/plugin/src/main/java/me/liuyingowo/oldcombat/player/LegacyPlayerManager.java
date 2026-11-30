@@ -1,6 +1,7 @@
 package me.liuyingowo.oldcombat.player;
 
 import me.liuyingowo.oldcombat.module.LegacyAttributeModule;
+import me.liuyingowo.oldcombat.module.LegacySwordRangeModule;
 import me.liuyingowo.oldcombat.module.SwordBlockingModule;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
 import org.bukkit.Bukkit;
@@ -22,6 +23,7 @@ public final class LegacyPlayerManager {
     private final JavaPlugin plugin;
     private final LegacyAttributeModule attributeModule;
     private final SwordBlockingModule swordBlockingModule;
+    private final LegacySwordRangeModule swordRangeModule;
 
     /**
      * One repeating re-assert per 1.8.8 fighter. Other plugins / respawns /
@@ -32,10 +34,12 @@ public final class LegacyPlayerManager {
 
     public LegacyPlayerManager(JavaPlugin plugin,
                                LegacyAttributeModule attributeModule,
-                               SwordBlockingModule swordBlockingModule) {
+                               SwordBlockingModule swordBlockingModule,
+                               LegacySwordRangeModule swordRangeModule) {
         this.plugin = plugin;
         this.attributeModule = attributeModule;
         this.swordBlockingModule = swordBlockingModule;
+        this.swordRangeModule = swordRangeModule;
     }
 
     /**
@@ -57,6 +61,7 @@ public final class LegacyPlayerManager {
             } else {
                 sweepBlocking(player);
             }
+            refreshSwordRange(player);
             if (perPlayer && LegacyPlayerBridge.isTarget(player.getUniqueId())) {
                 startAttributeRefresh(player);
             } else {
@@ -101,9 +106,11 @@ public final class LegacyPlayerManager {
         applyAttributes(player);
         if (legacy) {
             applyBlocking(player);
+            refreshSwordRange(player);
             startAttributeRefresh(player);
         } else {
             sweepBlocking(player);
+            sweepSwordRange(player);
             stopAttributeRefresh(uuid);
         }
     }
@@ -122,6 +129,7 @@ public final class LegacyPlayerManager {
         for (Player player : Bukkit.getOnlinePlayers()) {
             applyAttributes(player);
             sweepBlocking(player);
+            sweepSwordRange(player);
         }
     }
 
@@ -141,6 +149,28 @@ public final class LegacyPlayerManager {
         } catch (Throwable t) {
             plugin.getLogger().warning("[Legacy] 应用 1.8.8 属性失败(" + player.getName() + "): " + t);
             t.printStackTrace();
+        }
+    }
+
+    private void refreshSwordRange(Player player) {
+        if (swordRangeModule == null) {
+            return;
+        }
+        try {
+            swordRangeModule.refresh(player);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[Legacy] 刷新 1.8.8 剑命中框失败(" + player.getName() + "): " + t);
+        }
+    }
+
+    private void sweepSwordRange(Player player) {
+        if (swordRangeModule == null) {
+            return;
+        }
+        try {
+            swordRangeModule.sweep(player);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[Legacy] 清理 1.8.8 剑命中框失败(" + player.getName() + "): " + t);
         }
     }
 

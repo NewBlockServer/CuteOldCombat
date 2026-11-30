@@ -60,6 +60,63 @@ public final class NmsAdapterImpl implements NmsAdapter {
         removeAttribute(player, Attribute.ENTITY_INTERACTION_RANGE, INTERACTION_KEY);
     }
 
+    /** 1.8 creative reach used by the vanilla attack_range default. */
+    private static final float LEGACY_CREATIVE_REACH = 5.0F;
+
+    @Override
+    public boolean applyLegacyAttackRange(org.bukkit.inventory.ItemStack item,
+                                          double maxReach, double hitboxMargin) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        try {
+            io.papermc.paper.datacomponent.item.AttackRange current =
+                    item.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
+            if (current != null) {
+                // custom items (spears / CrazyGames weapons) keep their own value
+                return false;
+            }
+            // 1.8 inflated the target's bounding box by 0.1 before the attack ray trace;
+            // modern swords carry no attack_range, so add the legacy one.
+            item.setData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE,
+                    io.papermc.paper.datacomponent.item.AttackRange.attackRange()
+                            .minReach(0.0F)
+                            .maxReach((float) maxReach)
+                            .minCreativeReach(0.0F)
+                            .maxCreativeReach(LEGACY_CREATIVE_REACH)
+                            .hitboxMargin((float) hitboxMargin)
+                            .mobFactor(1.0F)
+                            .build());
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean restoreLegacyAttackRange(org.bukkit.inventory.ItemStack item,
+                                            double maxReach, double hitboxMargin) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        try {
+            io.papermc.paper.datacomponent.item.AttackRange current =
+                    item.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
+            if (current == null) {
+                return false;
+            }
+            // only remove the exact value we applied
+            if (Math.abs(current.maxReach() - maxReach) > 1.0E-4D
+                    || Math.abs(current.hitboxMargin() - hitboxMargin) > 1.0E-4D) {
+                return false;
+            }
+            item.unsetData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void applyAttribute(Player player, Attribute attribute, NamespacedKey key, double desired) {
         if (player == null) {
             return;

@@ -7,6 +7,7 @@ import me.liuyingowo.oldcombat.loader.NmsInjector;
 import me.liuyingowo.oldcombat.loader.PatchInstaller;
 import me.liuyingowo.oldcombat.module.LegacyAttributeModule;
 import me.liuyingowo.oldcombat.module.LegacyFishingRodVelocity;
+import me.liuyingowo.oldcombat.module.LegacySwordRangeModule;
 import me.liuyingowo.oldcombat.module.ModuleLoader;
 import me.liuyingowo.oldcombat.module.SwordBlockingModule;
 import me.liuyingowo.oldcombat.player.LegacyPlayerManager;
@@ -48,16 +49,20 @@ public final class CuteOldCombat extends JavaPlugin {
         this.loader = new ModuleLoader();
         LegacyAttributeModule attributeModule = new LegacyAttributeModule(this);
         SwordBlockingModule swordBlockingModule = new SwordBlockingModule(this);
+        LegacySwordRangeModule swordRangeModule = new LegacySwordRangeModule(this);
         loader.register(attributeModule);
         loader.register(swordBlockingModule);
+        loader.register(swordRangeModule);
 
         if (getConfig().getBoolean("enable")) {
             loader.enable(LegacyAttributeModule.class);
             loader.enable(SwordBlockingModule.class);
+            loader.enable(LegacySwordRangeModule.class);
         }
 
         // All per-player combat state lives in this manager, not in the plugin main class.
-        legacyPlayerManager = new LegacyPlayerManager(this, attributeModule, swordBlockingModule);
+        legacyPlayerManager = new LegacyPlayerManager(this, attributeModule, swordBlockingModule,
+                swordRangeModule);
         CuteOldCombatAPI.setApi(legacyPlayerManager);
 
         // 1.9+ rewrote the bobber with lower velocity / gravity: restore the 1.8 cast for
@@ -108,11 +113,13 @@ public final class CuteOldCombat extends JavaPlugin {
 
             loader.reload(LegacyAttributeModule.class);
             loader.reload(SwordBlockingModule.class);
+            loader.reload(LegacySwordRangeModule.class);
         } else {
             PatchInstaller.uninstall(instrumentation, getLogger());
 
             loader.disable(LegacyAttributeModule.class);
             loader.disable(SwordBlockingModule.class);
+            loader.disable(LegacySwordRangeModule.class);
         }
     }
 }
