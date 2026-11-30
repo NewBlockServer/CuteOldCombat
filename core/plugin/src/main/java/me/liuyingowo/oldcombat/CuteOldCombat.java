@@ -6,6 +6,7 @@ import me.liuyingowo.oldcombat.loader.InstrumentOperator;
 import me.liuyingowo.oldcombat.loader.NmsInjector;
 import me.liuyingowo.oldcombat.loader.PatchInstaller;
 import me.liuyingowo.oldcombat.module.LegacyAttributeModule;
+import me.liuyingowo.oldcombat.module.LegacyFishingRodVelocity;
 import me.liuyingowo.oldcombat.module.ModuleLoader;
 import me.liuyingowo.oldcombat.module.SwordBlockingModule;
 import me.liuyingowo.oldcombat.player.LegacyPlayerManager;
@@ -20,6 +21,7 @@ public final class CuteOldCombat extends JavaPlugin {
     private ModuleLoader loader;
     private ReloadCommand oldCombatCommand;
     private LegacyPlayerManager legacyPlayerManager;
+    private LegacyFishingRodVelocity fishingRodVelocity;
 
     @Override
     public void onLoad() {
@@ -58,12 +60,21 @@ public final class CuteOldCombat extends JavaPlugin {
         legacyPlayerManager = new LegacyPlayerManager(this, attributeModule, swordBlockingModule);
         CuteOldCombatAPI.setApi(legacyPlayerManager);
 
+        // 1.9+ rewrote the bobber with lower velocity / gravity: restore the 1.8 cast for
+        // legacy players, otherwise 1.8.8 fights feel like the rod crawls out.
+        fishingRodVelocity = new LegacyFishingRodVelocity(this);
+        getServer().getPluginManager().registerEvents(fishingRodVelocity, this);
+
         getLogger().info("Loaded Complete.");
     }
 
     @Override
     public void onDisable() {
         CuteOldCombatAPI.clearApi();
+        if (fishingRodVelocity != null) {
+            fishingRodVelocity.shutdown();
+            fishingRodVelocity = null;
+        }
         if (legacyPlayerManager != null) {
             legacyPlayerManager.shutdown();
             legacyPlayerManager = null;

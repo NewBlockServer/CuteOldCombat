@@ -31,6 +31,14 @@ fishing_rod:
   knockback-strength: 0.4
   # Clear the victim's hurt window first so the hook always registers.
   ignore-invulnerability: true
+  # 1.9+ rewrote the bobber: launch velocity is only ~73% of 1.8 (1.8 normalizes the
+  # look vector and multiplies by 1.5) and gravity is 0.03 instead of 0.04, so in
+  # 1.8.8 mode the rod feels like it crawls out. These restore the 1.8 cast for legacy
+  # players only (per-player targets / global 1.8 mode).
+  legacy-cast-velocity: true
+  legacy-gravity: true
+  # 1.8 公式的抛竿速度倍率（1.8 原版 = 1.5；1.8 PvP 服常用 1.6-2.0 让鱼竿更跟手）
+  cast-speed: 1.5
 
 knockback:
   enabled: false
