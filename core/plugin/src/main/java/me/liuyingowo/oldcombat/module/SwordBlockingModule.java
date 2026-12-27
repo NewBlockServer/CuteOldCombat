@@ -2,6 +2,7 @@ package me.liuyingowo.oldcombat.module;
 
 import me.liuyingowo.oldcombat.nms.Version;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
+import me.liuyingowo.oldcombat.util.InventoryViews;
 import me.liuyingowo.oldcombat.util.Schedulers;
 import org.bukkit.Bukkit;
 import org.bukkit.Tag;
@@ -133,15 +134,13 @@ public class SwordBlockingModule extends Module {
             return;
         }
         boolean enabled = blockingEnabled(player);
-        Inventory top = event.getView().getTopInventory();
-        boolean externalContainer = top != null && top.getHolder() != player
-                && event.getView().getType() != org.bukkit.event.inventory.InventoryType.CRAFTING
-                && event.getView().getType() != org.bukkit.event.inventory.InventoryType.CREATIVE;
+        Inventory top = InventoryViews.getTopInventory(event);
+        boolean externalContainer = InventoryViews.isExternalContainer(top, player);
         Schedulers.entityLater(plugin, player, 1L, () -> {
             if (!player.isOnline()) {
                 return;
             }
-            if (externalContainer && player.getOpenInventory().getTopInventory() == top) {
+            if (externalContainer && InventoryViews.getOpenTopInventory(player) == top) {
                 for (int i = 0; i < top.getSize(); i++) {
                     ItemStack item = top.getItem(i);
                     if (SwordBlockingComponents.clear(item)) {
