@@ -17,4 +17,5 @@ rootProject.name = 'CuteOldCombat'
 // build (1.20 / 1.21 / 26.1 / 26.2) or its dead Maven repositories.
 include 'core:plugin',
         'core:nms:nms-adapter',
-        'core:nms:nms-v26_3'
+        'core:nms:nms-v26_3',
+        'core:nms:nms-v26_4'

@@ -9,13 +9,16 @@ import org.bukkit.Tag;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -67,16 +70,60 @@ public class LegacySwordRangeModule extends Module {
         scheduleRefresh(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerItemHeld(PlayerItemHeldEvent event) {
         Player player = event.getPlayer();
-        int previousSlot = event.getPreviousSlot();
+        if (!legacy(player) || !NmsManager.isInstalled()) {
+            return;
+        }
+        // 与 SwordBlockingModule 一致：不再在切槽时延迟 1 tick 重写主手槽位，
+        // 避免向客户端发送多余的 SetSlot 包打断正在进行的剑格挡。
+        int newSlot = event.getNewSlot();
+        var inventory = player.getInventory();
+        ItemStack next = inventory.getItem(newSlot);
+        if (isSword(next) && NmsManager.getAdapter().applyLegacyAttackRange(next, reach(), margin())) {
+            inventory.setItem(newSlot, next);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onEntityPickupItem(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !legacy(player) || !NmsManager.isInstalled()) {
+            return;
+        }
+        ItemStack stack = event.getItem().getItemStack();
+        if (isSword(stack) && NmsManager.getAdapter().applyLegacyAttackRange(stack, reach(), margin())) {
+            event.getItem().setItemStack(stack);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        boolean enabled = legacy(player);
+        Inventory top = event.getView().getTopInventory();
+        boolean externalContainer = top != null && top.getHolder() != player
+                && event.getView().getType() != org.bukkit.event.inventory.InventoryType.CRAFTING
+                && event.getView().getType() != org.bukkit.event.inventory.InventoryType.CREATIVE;
         Schedulers.entityLater(plugin, player, 1L, () -> {
             if (!player.isOnline()) {
                 return;
             }
-            restoreSlot(player, previousSlot);
-            refresh(player);
+            if (externalContainer && player.getOpenInventory().getTopInventory() == top) {
+                for (int i = 0; i < top.getSize(); i++) {
+                    ItemStack item = top.getItem(i);
+                    if (restore(item)) {
+                        top.setItem(i, item);
+                    }
+                }
+            }
+            if (enabled && legacy(player)) {
+                apply(player);
+            } else {
+                sweep(player);
+            }
         });
     }
 
@@ -123,12 +170,14 @@ public class LegacySwordRangeModule extends Module {
         try {
             NmsAdapter adapter = NmsManager.getAdapter();
             var inventory = player.getInventory();
-            ItemStack mainHand = inventory.getItemInMainHand();
-            if (!isSword(mainHand)) {
-                return;
-            }
-            if (adapter.applyLegacyAttackRange(mainHand, reach(), margin())) {
-                inventory.setItemInMainHand(mainHand);
+            double reachVal = reach();
+            double marginVal = margin();
+            ItemStack[] storage = inventory.getStorageContents();
+            for (int slot = 0; slot < storage.length; slot++) {
+                ItemStack item = storage[slot];
+                if (isSword(item) && adapter.applyLegacyAttackRange(item, reachVal, marginVal)) {
+                    inventory.setItem(slot, item);
+                }
             }
         } catch (Throwable throwable) {
             plugin.getLogger().warning("[Legacy] 应用 1.8.8 剑命中框失败("
