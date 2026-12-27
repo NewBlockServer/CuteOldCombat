@@ -21,11 +21,11 @@ public final class KnockbackBridge {
     private KnockbackBridge() {}
 
     /**
-     * Per-player mode always gives a 1.8.8 kit the legacy knockback (independent of the
-     * {@code knockback.enabled} config, which only controls the global mode). A null
-     * attacker (explosion, environment, ...) stays vanilla in per-player mode.
+     * Respect {@code knockback.enabled} in both global and per-player modes: when disabled
+     * in config.yml, every player keeps vanilla knockback; when enabled, per-player mode
+     * applies legacy knockback only to 1.8.8 fighters.
      */
     public static boolean isLegacy(UUID attacker) {
-        return LegacyPlayerBridge.per_player ? LegacyPlayerBridge.isTarget(attacker) : enabled;
+        return enabled && (!LegacyPlayerBridge.per_player || LegacyPlayerBridge.isTarget(attacker));
     }
 }

@@ -1,13 +1,14 @@
 package me.liuyingowo.oldcombat.player;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import me.liuyingowo.oldcombat.module.LegacyAttributeModule;
 import me.liuyingowo.oldcombat.module.LegacySwordRangeModule;
 import me.liuyingowo.oldcombat.module.SwordBlockingModule;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
+import me.liuyingowo.oldcombat.util.Schedulers;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +31,7 @@ public final class LegacyPlayerManager {
      * dimension changes may recalculate or reset ATTACK_SPEED; the fight must keep
      * its 100x attack speed for as long as the player is a target.
      */
-    private final Map<UUID, BukkitTask> attributeTasks = new ConcurrentHashMap<>();
+    private final Map<UUID, ScheduledTask> attributeTasks = new ConcurrentHashMap<>();
 
     public LegacyPlayerManager(JavaPlugin plugin,
                                LegacyAttributeModule attributeModule,
@@ -55,18 +56,24 @@ public final class LegacyPlayerManager {
             stopAllAttributeRefresh();
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
-            applyAttributes(player);
-            if (!perPlayer || LegacyPlayerBridge.isTarget(player.getUniqueId())) {
-                applyBlocking(player);
-            } else {
-                sweepBlocking(player);
-            }
-            refreshSwordRange(player);
-            if (perPlayer && LegacyPlayerBridge.isTarget(player.getUniqueId())) {
-                startAttributeRefresh(player);
-            } else {
-                stopAttributeRefresh(player.getUniqueId());
-            }
+            Schedulers.runOnEntity(plugin, player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                boolean target = LegacyPlayerBridge.isTarget(player.getUniqueId());
+                applyAttributes(player);
+                if (!perPlayer || target) {
+                    applyBlocking(player);
+                } else {
+                    sweepBlocking(player);
+                }
+                refreshSwordRange(player);
+                if (perPlayer && target) {
+                    startAttributeRefresh(player);
+                } else {
+                    stopAttributeRefresh(player.getUniqueId());
+                }
+            });
         }
     }
 
@@ -99,20 +106,29 @@ public final class LegacyPlayerManager {
             t.printStackTrace();
             throw t;
         }
+        if (!legacy) {
+            stopAttributeRefresh(uuid);
+        }
         Player player = Bukkit.getPlayer(uuid);
         if (player == null) {
             return;
         }
-        applyAttributes(player);
-        if (legacy) {
-            applyBlocking(player);
-            refreshSwordRange(player);
-            startAttributeRefresh(player);
-        } else {
-            sweepBlocking(player);
-            sweepSwordRange(player);
-            stopAttributeRefresh(uuid);
-        }
+        Schedulers.runOnEntity(plugin, player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            boolean currentLegacy = LegacyPlayerBridge.per_player && LegacyPlayerBridge.isTarget(uuid);
+            applyAttributes(player);
+            if (currentLegacy) {
+                applyBlocking(player);
+                refreshSwordRange(player);
+                startAttributeRefresh(player);
+            } else {
+                sweepBlocking(player);
+                sweepSwordRange(player);
+                stopAttributeRefresh(uuid);
+            }
+        });
     }
 
     public boolean isLegacy(Player player) {
@@ -127,9 +143,14 @@ public final class LegacyPlayerManager {
             return;
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
-            applyAttributes(player);
-            sweepBlocking(player);
-            sweepSwordRange(player);
+            Schedulers.runOnEntity(plugin, player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                applyAttributes(player);
+                sweepBlocking(player);
+                sweepSwordRange(player);
+            });
         }
     }
 
@@ -198,51 +219,54 @@ public final class LegacyPlayerManager {
         }
     }
 
-    /**
-     * Bukkit scheduler (Paper / Leaf): the Folia region-scheduler API is not present
-     * on every Paper fork, and referencing it broke setLegacyMode with
-     * NoClassDefFoundError on Leaf. A normal repeating task is enough here.
-     */
     private void startAttributeRefresh(Player player) {
         UUID uuid = player.getUniqueId();
-        if (attributeTasks.containsKey(uuid)) {
+        if (attributeTasks.containsKey(uuid) || !plugin.isEnabled()) {
             return;
         }
         try {
-            BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-                Player current = Bukkit.getPlayer(uuid);
-                if (current == null || !plugin.isEnabled() || attributeModule == null
-                        || !LegacyPlayerBridge.per_player
-                        || !LegacyPlayerBridge.isTarget(uuid)) {
-                    stopAttributeRefresh(uuid);
-                    return;
+            ScheduledTask task = Schedulers.entityTimer(
+                    plugin,
+                    player,
+                    20L,
+                    20L,
+                    () -> attributeTasks.remove(uuid),
+                    scheduled -> {
+                        if (!player.isOnline() || !plugin.isEnabled() || attributeModule == null
+                                || !LegacyPlayerBridge.per_player
+                                || !LegacyPlayerBridge.isTarget(uuid)) {
+                            scheduled.cancel();
+                            attributeTasks.remove(uuid, scheduled);
+                            return;
+                        }
+                        try {
+                            attributeModule.applyAttributes(player);
+                        } catch (Throwable t) {
+                            plugin.getLogger().warning("[Legacy] 刷新 1.8.8 属性失败(" + player.getName() + "): " + t);
+                            scheduled.cancel();
+                            attributeTasks.remove(uuid, scheduled);
+                        }
+                    }
+            );
+            if (task != null) {
+                ScheduledTask previous = attributeTasks.put(uuid, task);
+                if (previous != null && previous != task) {
+                    Schedulers.cancel(previous);
                 }
-                try {
-                    attributeModule.applyAttributes(current);
-                } catch (Throwable t) {
-                    plugin.getLogger().warning("[Legacy] 刷新 1.8.8 属性失败(" + current.getName() + "): " + t);
-                    stopAttributeRefresh(uuid);
-                }
-            }, 20L, 20L);
-            attributeTasks.put(uuid, task);
+            }
         } catch (Throwable t) {
             plugin.getLogger().warning("[Legacy] 无法启动 1.8.8 属性刷新: " + t);
         }
     }
 
     private void stopAttributeRefresh(UUID uuid) {
-        BukkitTask task = attributeTasks.remove(uuid);
-        if (task != null) {
-            task.cancel();
-        }
+        ScheduledTask task = attributeTasks.remove(uuid);
+        Schedulers.cancel(task);
     }
 
     private void stopAllAttributeRefresh() {
-        for (BukkitTask task : attributeTasks.values()) {
-            try {
-                task.cancel();
-            } catch (Throwable ignored) {
-            }
+        for (ScheduledTask task : attributeTasks.values()) {
+            Schedulers.cancel(task);
         }
         attributeTasks.clear();
     }

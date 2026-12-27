@@ -1,15 +1,15 @@
 package me.liuyingowo.oldcombat.module;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import me.liuyingowo.oldcombat.nms.bridge.FishingRodBridge;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
-import org.bukkit.Bukkit;
+import me.liuyingowo.oldcombat.util.Schedulers;
 import org.bukkit.entity.FishHook;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.Map;
@@ -32,8 +32,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * </ul>
  *
  * <p>This listener restores both, only for legacy (1.8.8) shooters: the launch formula
- * runs on {@link PlayerFishEvent.State#FISHING}, and a shared per-tick task applies the
- * missing {@code 0.01} gravity while the bobber is in the air. Mirrors
+ * runs on {@link PlayerFishEvent.State#FISHING}, and a per-hook entity scheduler task
+ * applies the missing {@code 0.01} gravity while the bobber is in the air. Mirrors
  * OldCombatMechanics' {@code ModuleFishingRodVelocity} math.</p>
  */
 public final class LegacyFishingRodVelocity implements Listener {
@@ -47,9 +47,8 @@ public final class LegacyFishingRodVelocity implements Listener {
     private static final double REWRITTEN_GRAVITY = 0.03D;
 
     private final JavaPlugin plugin;
-    /** Bobbers cast by legacy players while the gravity fix is active. */
-    private final Map<FishHook, UUID> activeHooks = new ConcurrentHashMap<>();
-    private BukkitTask gravityTask;
+    /** Active per-hook gravity tasks, keyed by hook UUID for clean shutdown. */
+    private final Map<UUID, ScheduledTask> activeTasks = new ConcurrentHashMap<>();
 
     public LegacyFishingRodVelocity(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -62,7 +61,7 @@ public final class LegacyFishingRodVelocity implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (player == null || !applies(player)) {
+        if (player == null || !applies(player.getUniqueId())) {
             return;
         }
         FishHook hook = event.getHook();
@@ -73,15 +72,17 @@ public final class LegacyFishingRodVelocity implements Listener {
             hook.setVelocity(legacyCastVelocity(player));
         }
         if (plugin.getConfig().getBoolean("fishing_rod.legacy-gravity", true)) {
-            activeHooks.put(hook, player.getUniqueId());
-            startGravityTask();
+            startHookGravityTask(hook, player.getUniqueId());
         }
     }
 
     /** Per-player mode: only 1.8.8 targets; global mode: the admin's 1.8 switch. */
-    private boolean applies(Player player) {
+    private boolean applies(UUID ownerId) {
+        if (ownerId == null) {
+            return false;
+        }
         if (LegacyPlayerBridge.per_player) {
-            return LegacyPlayerBridge.isTarget(player.getUniqueId());
+            return LegacyPlayerBridge.isTarget(ownerId);
         }
         return plugin.getConfig().getBoolean("legacy_combat.enabled", true);
     }
@@ -107,53 +108,48 @@ public final class LegacyFishingRodVelocity implements Listener {
         return new Vector(x * speed, y * speed, z * speed);
     }
 
-    private void startGravityTask() {
-        if (gravityTask != null) {
-            return;
-        }
-        gravityTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickGravity, 1L, 1L);
-    }
-
-    private void stopGravityTask() {
-        if (gravityTask != null) {
-            gravityTask.cancel();
-            gravityTask = null;
-        }
-    }
-
     /**
      * The rewritten hook subtracts gravity before moving and then applies 0.92 drag, so
-     * the 1.8-vs-modern difference ({@code 0.01}) is subtracted directly each tick.
+     * the 1.8-vs-modern difference ({@code 0.01}) is subtracted directly each tick on the
+     * hook's own region thread.
      */
-    private void tickGravity() {
-        if (activeHooks.isEmpty()
-                || !plugin.getConfig().getBoolean("fishing_rod.legacy-gravity", true)) {
-            activeHooks.clear();
-            stopGravityTask();
-            return;
-        }
-        activeHooks.entrySet().removeIf(entry -> {
-            FishHook hook = entry.getKey();
-            Player owner = Bukkit.getPlayer(entry.getValue());
-            if (hook == null || hook.isDead() || !hook.isValid() || hook.isOnGround()
-                    || hook.isInWater() || hook.getHookedEntity() != null
-                    || owner == null || !applies(owner)) {
-                return true;
+    private void startHookGravityTask(FishHook hook, UUID ownerId) {
+        UUID hookId = hook.getUniqueId();
+        ScheduledTask task = Schedulers.entityTimer(
+                plugin,
+                hook,
+                1L,
+                1L,
+                () -> activeTasks.remove(hookId),
+                scheduled -> {
+                    if (!plugin.isEnabled()
+                            || !plugin.getConfig().getBoolean("fishing_rod.legacy-gravity", true)
+                            || hook.isDead() || !hook.isValid() || hook.isOnGround()
+                            || hook.isInWater() || hook.getHookedEntity() != null
+                            || !applies(ownerId)) {
+                        scheduled.cancel();
+                        activeTasks.remove(hookId, scheduled);
+                        return;
+                    }
+                    Vector velocity = hook.getVelocity();
+                    velocity.setY(velocity.getY() - (LEGACY_GRAVITY - REWRITTEN_GRAVITY));
+                    hook.setVelocity(velocity);
+                }
+        );
+        if (task != null) {
+            ScheduledTask previous = activeTasks.put(hookId, task);
+            if (previous != null && previous != task) {
+                Schedulers.cancel(previous);
             }
-            Vector velocity = hook.getVelocity();
-            velocity.setY(velocity.getY() - (LEGACY_GRAVITY - REWRITTEN_GRAVITY));
-            hook.setVelocity(velocity);
-            return false;
-        });
-        if (activeHooks.isEmpty()) {
-            stopGravityTask();
         }
     }
 
-    /** Plugin disable: drop every tracked bobber and stop the task. */
+    /** Plugin disable: drop every tracked bobber and stop every task. */
     public void shutdown() {
-        activeHooks.clear();
-        stopGravityTask();
+        for (ScheduledTask task : activeTasks.values()) {
+            Schedulers.cancel(task);
+        }
+        activeTasks.clear();
         FishingRodBridge.clearHits();
     }
 }

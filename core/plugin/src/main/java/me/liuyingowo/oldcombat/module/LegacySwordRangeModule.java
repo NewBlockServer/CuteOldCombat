@@ -3,6 +3,7 @@ package me.liuyingowo.oldcombat.module;
 import me.liuyingowo.oldcombat.nms.NmsManager;
 import me.liuyingowo.oldcombat.nms.adapter.NmsAdapter;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
+import me.liuyingowo.oldcombat.util.Schedulers;
 import org.bukkit.Bukkit;
 import org.bukkit.Tag;
 import org.bukkit.entity.Player;
@@ -40,14 +41,14 @@ public class LegacySwordRangeModule extends Module {
     @Override
     protected void onLoad() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            Bukkit.getScheduler().runTask(plugin, () -> refresh(player));
+            Schedulers.entity(plugin, player, () -> refresh(player));
         }
     }
 
     @Override
     protected void onUnload() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            sweep(player);
+            Schedulers.runOnEntity(plugin, player, () -> sweep(player));
         }
     }
 
@@ -70,13 +71,13 @@ public class LegacySwordRangeModule extends Module {
     public void onPlayerItemHeld(PlayerItemHeldEvent event) {
         Player player = event.getPlayer();
         int previousSlot = event.getPreviousSlot();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Schedulers.entityLater(plugin, player, 1L, () -> {
             if (!player.isOnline()) {
                 return;
             }
             restoreSlot(player, previousSlot);
             refresh(player);
-        }, 1L);
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -100,7 +101,7 @@ public class LegacySwordRangeModule extends Module {
     }
 
     private void scheduleRefresh(Player player) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> refresh(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> refresh(player));
     }
 
     /** Apply to the held sword when the player is a 1.8.8 target, otherwise strip it. */

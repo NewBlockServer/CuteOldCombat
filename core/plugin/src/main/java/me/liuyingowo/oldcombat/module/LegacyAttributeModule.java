@@ -2,6 +2,7 @@ package me.liuyingowo.oldcombat.module;
 
 import me.liuyingowo.oldcombat.nms.NmsManager;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
+import me.liuyingowo.oldcombat.util.Schedulers;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -26,42 +27,42 @@ public class LegacyAttributeModule extends Module {
     @Override
     public void onUnload() {
         for (var player : Bukkit.getOnlinePlayers()) {
-            restoreAttributes(player);
+            Schedulers.runOnEntity(plugin, player, () -> restoreAttributes(player));
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> applyAttributes(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> applyAttributes(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> applyAttributes(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerItemHeld(PlayerItemHeldEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> applyAttributes(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> applyAttributes(player));
     }
 
     public void initializeAttributes() {
         if (plugin.getConfig().getBoolean("enable")) {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                Bukkit.getScheduler().runTask(plugin, () -> applyAttributes(player));
+                Schedulers.entity(plugin, player, () -> applyAttributes(player));
             }
         } else {
             for (Player player : Bukkit.getOnlinePlayers()) {
-                Bukkit.getScheduler().runTask(plugin, () -> restoreAttributes(player));
+                Schedulers.entity(plugin, player, () -> restoreAttributes(player));
             }
         }
     }

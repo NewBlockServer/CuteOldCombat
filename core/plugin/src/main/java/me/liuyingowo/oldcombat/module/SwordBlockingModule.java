@@ -2,6 +2,7 @@ package me.liuyingowo.oldcombat.module;
 
 import me.liuyingowo.oldcombat.nms.Version;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyPlayerBridge;
+import me.liuyingowo.oldcombat.util.Schedulers;
 import org.bukkit.Bukkit;
 import org.bukkit.Tag;
 import org.bukkit.entity.Player;
@@ -40,38 +41,38 @@ public class SwordBlockingModule extends Module {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshBlocking(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> refreshBlocking(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshBlocking(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> refreshBlocking(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshBlocking(player), 1L);
+        Schedulers.entityLater(plugin, player, 1L, () -> refreshBlocking(player));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerItemHeld(PlayerItemHeldEvent event) {
         var player = event.getPlayer();
         var previousSlot = event.getPreviousSlot();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Schedulers.entityLater(plugin, player, 1L, () -> {
             restoreSlot(player, previousSlot);
             applyBlocking(player);
-        }, 1L);
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerSwapHandItems(PlayerSwapHandItemsEvent event) {
         var player = event.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        Schedulers.entityLater(plugin, player, 1L, () -> {
             restoreHands(player);
             applyBlocking(player);
-        }, 1L);
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -96,7 +97,7 @@ public class SwordBlockingModule extends Module {
 
     public void initializeBlocking() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            Bukkit.getScheduler().runTask(plugin, () -> refreshBlocking(player));
+            Schedulers.entity(plugin, player, () -> refreshBlocking(player));
         }
     }
 
@@ -166,13 +167,8 @@ public class SwordBlockingModule extends Module {
     }
 
     public void restoreAllBlocking() {
-        boolean schedulerAvailable = plugin.isEnabled();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (schedulerAvailable) {
-                Bukkit.getScheduler().runTask(plugin, () -> sweepBlocking(player));
-            } else {
-                sweepBlocking(player);
-            }
+            Schedulers.runOnEntity(plugin, player, () -> sweepBlocking(player));
         }
     }
 
