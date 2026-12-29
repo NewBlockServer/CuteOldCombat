@@ -1,6 +1,7 @@
 package me.liuyingowo.oldcombat;
 
 import me.liuyingowo.oldcombat.nms.bridge.FishingRodBridge;
+import me.liuyingowo.oldcombat.nms.bridge.InterpolationBridge;
 import me.liuyingowo.oldcombat.nms.bridge.KnockbackBridge;
 import me.liuyingowo.oldcombat.nms.bridge.LegacyCombatBridge;
 import me.liuyingowo.oldcombat.nms.bridge.SoundBridge;
@@ -72,6 +73,13 @@ public class BridgeSync {
         SoundBridge.disable_attack = (disable_attack);
         SoundBridge.disable_knockback = (disable_knockback);
         SoundBridge.disable_nodamage = (disable_nodamage);
+    }
+
+    public static void syncInterpolation(Plugin plugin) {
+        var config = plugin.getConfig();
+
+        InterpolationBridge.linearPlayerPath = config.getBoolean("interpolation.linear-player-path", false);
+        InterpolationBridge.onlyLegacyPlayers = config.getBoolean("interpolation.only-legacy-players", true);
     }
 
 }

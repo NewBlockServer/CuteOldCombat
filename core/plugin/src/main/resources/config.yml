@@ -62,3 +62,11 @@ knockback:
   friction: 0.5
   min-direction-length: 0.00001
   apply-resistance: true
+
+# 26.4+ 玩家分步位置插值（SteppedInterpolationTracker）兼容开关。
+# 默认关闭，保持 26.4 原版多步插值包，避免影响合金POT/钻石套/水晶等现代 PvP 模式。
+interpolation:
+  # true = 将玩家的 PositionPath.Stepped 替换为单点 PositionPath.of(pos)
+  linear-player-path: false
+  # true = 仅对处于 1.8.8 模式的玩家生效；false = 对全服玩家生效
+  only-legacy-players: true

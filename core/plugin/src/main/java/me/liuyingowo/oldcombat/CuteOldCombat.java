@@ -40,6 +40,7 @@ public final class CuteOldCombat extends JavaPlugin {
         BridgeSync.syncLegacyCombat(this);
         BridgeSync.syncSound(this);
         BridgeSync.syncFishingRod(this);
+        BridgeSync.syncInterpolation(this);
     }
 
     @Override
@@ -105,6 +106,7 @@ public final class CuteOldCombat extends JavaPlugin {
         BridgeSync.syncLegacyCombat(this);
         BridgeSync.syncSound(this);
         BridgeSync.syncFishingRod(this);
+        BridgeSync.syncInterpolation(this);
 
         if (getConfig().getBoolean("enable")) {
             if (!PatchInstaller.hasTransformer()) {

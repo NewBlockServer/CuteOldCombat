@@ -82,7 +82,16 @@ public class LegacySwordRangeModule extends Module {
         int newSlot = event.getNewSlot();
         var inventory = player.getInventory();
         ItemStack next = inventory.getItem(newSlot);
-        if (isSword(next) && NmsManager.getAdapter().applyLegacyAttackRange(next, reach(), margin())) {
+        double marginVal = margin();
+        if (marginVal <= 0.0D) {
+            if (restore(next)) {
+                inventory.setItem(newSlot, next);
+            }
+            return;
+        }
+        double reachVal = effectiveReach(player);
+        double creativeReachVal = effectiveCreativeReach(player, reachVal);
+        if (isSword(next) && NmsManager.getAdapter().applyLegacyAttackRange(next, reachVal, creativeReachVal, marginVal)) {
             inventory.setItem(newSlot, next);
         }
     }
@@ -93,7 +102,13 @@ public class LegacySwordRangeModule extends Module {
             return;
         }
         ItemStack stack = event.getItem().getItemStack();
-        if (isSword(stack) && NmsManager.getAdapter().applyLegacyAttackRange(stack, reach(), margin())) {
+        double marginVal = margin();
+        if (marginVal <= 0.0D) {
+            return;
+        }
+        double reachVal = effectiveReach(player);
+        double creativeReachVal = effectiveCreativeReach(player, reachVal);
+        if (isSword(stack) && NmsManager.getAdapter().applyLegacyAttackRange(stack, reachVal, creativeReachVal, marginVal)) {
             event.getItem().setItemStack(stack);
         }
     }
@@ -168,13 +183,18 @@ public class LegacySwordRangeModule extends Module {
         }
         try {
             NmsAdapter adapter = NmsManager.getAdapter();
-            var inventory = player.getInventory();
-            double reachVal = reach();
             double marginVal = margin();
+            if (marginVal <= 0.0D) {
+                sweep(player);
+                return;
+            }
+            var inventory = player.getInventory();
+            double reachVal = effectiveReach(player);
+            double creativeReachVal = effectiveCreativeReach(player, reachVal);
             ItemStack[] storage = inventory.getStorageContents();
             for (int slot = 0; slot < storage.length; slot++) {
                 ItemStack item = storage[slot];
-                if (isSword(item) && adapter.applyLegacyAttackRange(item, reachVal, marginVal)) {
+                if (isSword(item) && adapter.applyLegacyAttackRange(item, reachVal, creativeReachVal, marginVal)) {
                     inventory.setItem(slot, item);
                 }
             }
@@ -253,6 +273,33 @@ public class LegacySwordRangeModule extends Module {
     private double reach() {
         double value = plugin.getConfig().getDouble("legacy_combat.reach-range", 3.0D);
         return value <= 0.0D ? 3.0D : value;
+    }
+
+    /**
+     * Follow the player's actual ENTITY_INTERACTION_RANGE (e.g. /attribute base set 5.0 or
+     * ModerArena KitAttributes) so adding the 0.1 hitbox margin never clamps custom reach down to 3.0.
+     */
+    private double effectiveReach(Player player) {
+        double fallback = reach();
+        if (player == null || !NmsManager.isInstalled()) {
+            return fallback;
+        }
+        NmsAdapter adapter = NmsManager.getAdapter();
+        double value = player.getGameMode() == org.bukkit.GameMode.CREATIVE
+                ? adapter.getEntityInteractionRangeBase(player)
+                : adapter.getEntityInteractionRange(player);
+        return value > 0.0D ? value : fallback;
+    }
+
+    private double effectiveCreativeReach(Player player, double survivalReach) {
+        double desired = Math.max(5.0D, survivalReach + 2.0D);
+        if (player != null && player.getGameMode() == org.bukkit.GameMode.CREATIVE && NmsManager.isInstalled()) {
+            double effective = NmsManager.getAdapter().getEntityInteractionRange(player);
+            if (effective > 0.0D) {
+                desired = Math.max(desired, effective);
+            }
+        }
+        return desired;
     }
 
     private double margin() {

@@ -95,7 +95,19 @@ public class LegacyAttributeModule extends Module {
                 attackSpeed = 100.0D;
             }
             try {
-                adapter.applyLegacyEntityInteractionRange(player, reach);
+                // Vanilla survival ENTITY_INTERACTION_RANGE is already 3.0. Do not clamp it back
+                // to 3.0 when reach-range is default 3.0 or when a player's base value was
+                // explicitly customized (via /attribute base set or ModerArena KitAttributes),
+                // and never override Creative mode's built-in +2.0 reach modifier.
+                double baseReach = adapter.getEntityInteractionRangeBase(player);
+                boolean customBase = baseReach > 0.0D && Math.abs(baseReach - 3.0D) > 1.0E-4D;
+                if (Math.abs(reach - 3.0D) <= 1.0E-4D
+                        || customBase
+                        || player.getGameMode() == org.bukkit.GameMode.CREATIVE) {
+                    adapter.restoreLegacyEntityInteractionRange(player);
+                } else {
+                    adapter.applyLegacyEntityInteractionRange(player, reach);
+                }
             } catch (Throwable t) {
                 plugin.getLogger().warning("[Legacy] interaction-range 应用失败("
                         + player.getName() + "): " + t);

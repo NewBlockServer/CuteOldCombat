@@ -18,6 +18,16 @@ public interface NmsAdapter {
 
     void restoreLegacyEntityInteractionRange(Player player);
 
+    /** Effective ENTITY_INTERACTION_RANGE value (-1 when unavailable). */
+    default double getEntityInteractionRange(Player player) {
+        return -1.0D;
+    }
+
+    /** Base ENTITY_INTERACTION_RANGE value (-1 when unavailable). */
+    default double getEntityInteractionRangeBase(Player player) {
+        return -1.0D;
+    }
+
     /**
      * 1.8 melee hitbox: the target's bounding box was inflated by 0.1 for the attack ray
      * trace. Versions with the {@code minecraft:attack_range} component (26.x) add it to
@@ -25,6 +35,11 @@ public interface NmsAdapter {
      *
      * @return true when the item stack was modified
      */
+    default boolean applyLegacyAttackRange(org.bukkit.inventory.ItemStack item,
+                                           double maxReach, double maxCreativeReach, double hitboxMargin) {
+        return applyLegacyAttackRange(item, maxReach, hitboxMargin);
+    }
+
     default boolean applyLegacyAttackRange(org.bukkit.inventory.ItemStack item,
                                            double maxReach, double hitboxMargin) {
         return false;

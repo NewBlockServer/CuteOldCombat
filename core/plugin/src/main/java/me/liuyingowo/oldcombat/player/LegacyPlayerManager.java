@@ -241,6 +241,7 @@ public final class LegacyPlayerManager {
                         }
                         try {
                             attributeModule.applyAttributes(player);
+                            refreshSwordRange(player);
                         } catch (Throwable t) {
                             plugin.getLogger().warning("[Legacy] 刷新 1.8.8 属性失败(" + player.getName() + "): " + t);
                             scheduled.cancel();

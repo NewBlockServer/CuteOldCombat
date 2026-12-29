@@ -19,6 +19,7 @@ public final class NmsAdapterImpl implements NmsAdapter {
 
     private static final NamespacedKey ATTACK_KEY = new NamespacedKey("cuteoldcombat", "attack_speed");
     private static final NamespacedKey INTERACTION_KEY = new NamespacedKey("cuteoldcombat", "interaction_range");
+    private static final NamespacedKey LEGACY_ATTACK_RANGE_KEY = new NamespacedKey("cuteoldcombat", "legacy_attack_range");
 
     private static final List<AgentPatch> PATCHES = List.of(
             LegacyAttackAdvice.patch(),
@@ -60,31 +61,63 @@ public final class NmsAdapterImpl implements NmsAdapter {
         removeAttribute(player, Attribute.ENTITY_INTERACTION_RANGE, INTERACTION_KEY);
     }
 
+    @Override
+    public double getEntityInteractionRange(org.bukkit.entity.Player player) {
+        AttributeInstance instance = player != null ? player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE) : null;
+        return instance != null ? instance.getValue() : -1.0D;
+    }
+
+    @Override
+    public double getEntityInteractionRangeBase(org.bukkit.entity.Player player) {
+        AttributeInstance instance = player != null ? player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE) : null;
+        return instance != null ? instance.getBaseValue() : -1.0D;
+    }
+
     /** 1.8 creative reach used by the vanilla attack_range default. */
     private static final float LEGACY_CREATIVE_REACH = 5.0F;
 
     @Override
     public boolean applyLegacyAttackRange(org.bukkit.inventory.ItemStack item,
                                           double maxReach, double hitboxMargin) {
+        return applyLegacyAttackRange(item, maxReach, Math.max(LEGACY_CREATIVE_REACH, maxReach + 2.0D), hitboxMargin);
+    }
+
+    @Override
+    public boolean applyLegacyAttackRange(org.bukkit.inventory.ItemStack item,
+                                          double maxReach, double maxCreativeReach, double hitboxMargin) {
         if (item == null || item.getType().isAir()) {
             return false;
         }
         try {
             io.papermc.paper.datacomponent.item.AttackRange current =
                     item.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
-            if (current != null) {
-                // custom items (spears / CrazyGames weapons) keep their own value
+            boolean owned = hasLegacyAttackRangeTag(item);
+            if (current != null && !owned) {
+                // custom items (spears / CrazyGames weapons / custom-edited swords) keep their own value
                 return false;
             }
+            float desiredReach = (float) maxReach;
+            float desiredCreativeReach = (float) Math.max(LEGACY_CREATIVE_REACH, maxCreativeReach);
+            float desiredMargin = (float) hitboxMargin;
+            if (current != null && owned
+                    && Math.abs(current.maxReach() - desiredReach) <= 1.0E-4F
+                    && Math.abs(current.maxCreativeReach() - desiredCreativeReach) <= 1.0E-4F
+                    && Math.abs(current.hitboxMargin() - desiredMargin) <= 1.0E-4F) {
+                return false;
+            }
+            if (!owned) {
+                item.editMeta(meta -> meta.getPersistentDataContainer()
+                        .set(LEGACY_ATTACK_RANGE_KEY, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1));
+            }
             // 1.8 inflated the target's bounding box by 0.1 before the attack ray trace;
-            // modern swords carry no attack_range, so add the legacy one.
+            // modern swords carry no attack_range, so add the legacy one while following the player's reach.
             item.setData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE,
                     io.papermc.paper.datacomponent.item.AttackRange.attackRange()
                             .minReach(0.0F)
-                            .maxReach((float) maxReach)
+                            .maxReach(desiredReach)
                             .minCreativeReach(0.0F)
-                            .maxCreativeReach(LEGACY_CREATIVE_REACH)
-                            .hitboxMargin((float) hitboxMargin)
+                            .maxCreativeReach(desiredCreativeReach)
+                            .hitboxMargin(desiredMargin)
                             .mobFactor(1.0F)
                             .build());
             return true;
@@ -100,21 +133,38 @@ public final class NmsAdapterImpl implements NmsAdapter {
             return false;
         }
         try {
+            boolean owned = hasLegacyAttackRangeTag(item);
             io.papermc.paper.datacomponent.item.AttackRange current =
                     item.getData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
-            if (current == null) {
-                return false;
+            if (!owned) {
+                if (current == null) {
+                    return false;
+                }
+                // backwards compatibility: strip unmarked legacy component only on exact match
+                if (Math.abs(current.maxReach() - maxReach) > 1.0E-4D
+                        || Math.abs(current.hitboxMargin() - hitboxMargin) > 1.0E-4D) {
+                    return false;
+                }
+                item.unsetData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
+                return true;
             }
-            // only remove the exact value we applied
-            if (Math.abs(current.maxReach() - maxReach) > 1.0E-4D
-                    || Math.abs(current.hitboxMargin() - hitboxMargin) > 1.0E-4D) {
-                return false;
+            if (current != null) {
+                item.unsetData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
             }
-            item.unsetData(io.papermc.paper.datacomponent.DataComponentTypes.ATTACK_RANGE);
+            item.editMeta(meta -> meta.getPersistentDataContainer().remove(LEGACY_ATTACK_RANGE_KEY));
             return true;
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private boolean hasLegacyAttackRangeTag(org.bukkit.inventory.ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return false;
+        }
+        var meta = item.getItemMeta();
+        return meta != null && meta.getPersistentDataContainer()
+                .has(LEGACY_ATTACK_RANGE_KEY, org.bukkit.persistence.PersistentDataType.BYTE);
     }
 
     private void applyAttribute(Player player, Attribute attribute, NamespacedKey key, double desired) {
